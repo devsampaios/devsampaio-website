@@ -42,6 +42,33 @@ const HomeView = () => {
     }
   ];
 
+  const experiences = [
+    {
+      role: "Junior Full Stack Software Engineer",
+      company: "Tecnometrics",
+      website: "https://tecnometrics.com.br",
+      employmentType: "Self-employed",
+      period: "Dec 2025 - Present",
+      duration: "5 months",
+      location: "Belo Horizonte, Minas Gerais, Brazil · Remote",
+      description:
+        "Building modern, scalable web applications with React on the front end and C# .NET on the back end, with a focus on clean architecture, maintainable code, and reliable product delivery.",
+      skills: ["React.js", ".NET Framework", "C#", "Full-stack"]
+    },
+    {
+      role: "Trainee Full Stack Software Engineer",
+      company: "Criarti",
+      website: "https://criarti.com",
+      employmentType: "Part-time",
+      period: "May 2025 - Jan 2026",
+      duration: "9 months",
+      location: "Belo Horizonte, Minas Gerais, Brazil · Remote",
+      description:
+        "Contributed to full-stack web applications as a trainee, working with APIs, Firebase integrations, and front-end interfaces while strengthening my foundation in real-world software development.",
+      skills: ["Angular", "Node.js", "Firebase", "React"]
+    }
+  ];
+
   return (
     <main className="page">
       <section className="section hero" id="home">
@@ -72,6 +99,53 @@ const HomeView = () => {
             </div>
 
             
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="experience">
+        <div className="container">
+          <div className="sectionHeader">
+            <p className="eyebrow">Experience</p>
+            <h2 className="sectionTitle">Professional experience</h2>
+            <p className="sectionSubtitle">
+              A timeline of the roles, companies, and technologies that have shaped how I build software.
+            </p>
+          </div>
+
+          <div className="experienceTimeline">
+            {experiences.map((experience, index) => (
+              <article key={index} className="experienceItem">
+                <div className="experienceLogo" aria-hidden="true">
+                  {experience.company.slice(0, 1)}
+                </div>
+
+                <div className="experienceContent">
+                  <div className="experienceHeader">
+                    <div>
+                      <h3 className="experienceRole">{experience.role}</h3>
+                      <p className="experienceCompany">
+                        <a href={experience.website} target="_blank" rel="noreferrer">
+                          {experience.company}
+                        </a>{" "}
+                        · {experience.employmentType}
+                      </p>
+                    </div>
+                    <span className="badge info">{experience.duration}</span>
+                  </div>
+
+                  <p className="experienceMeta">{experience.period}</p>
+                  <p className="experienceMeta">{experience.location}</p>
+                  <p className="experienceDescription">{experience.description}</p>
+
+                  <div className="experienceSkills">
+                    {experience.skills.map((skill, skillIndex) => (
+                      <span key={skillIndex} className="badge">{skill}</span>
+                    ))}
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         </div>
       </section>

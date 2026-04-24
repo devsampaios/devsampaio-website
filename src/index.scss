@@ -359,6 +359,102 @@ button {
     font-weight: 700;
   }
 
+  .experienceTimeline {
+    display: grid;
+    gap: 1rem;
+    position: relative;
+  }
+
+  .experienceItem {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1rem;
+    border-radius: 1rem;
+    border-width: 1px;
+    border-style: solid;
+    padding: 1.25rem;
+    transition: var(--transition);
+    background: var(--card);
+    border-color: var(--border);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .experienceItem:hover {
+    transform: translateY(-3px);
+    border-color: rgba(20, 184, 166, 0.35);
+    box-shadow: var(--shadow-card);
+  }
+
+  .experienceLogo {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 0.75rem;
+    background: linear-gradient(145deg, rgba(20, 184, 166, 0.16), rgba(37, 99, 235, 0.12));
+    color: var(--primary);
+    font-size: 1.35rem;
+    font-weight: 800;
+    border: 1px solid rgba(37, 99, 235, 0.16);
+    flex: 0 0 auto;
+  }
+
+  .experienceContent {
+    display: grid;
+    gap: 0.55rem;
+    min-width: 0;
+  }
+
+  .experienceHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .experienceRole {
+    font-size: 1.125rem;
+    line-height: 1.45;
+    font-weight: 700;
+  }
+
+  .experienceCompany {
+    color: var(--text);
+    line-height: 1.45;
+    font-weight: 500;
+  }
+
+  .experienceCompany a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(37, 99, 235, 0.35);
+    text-underline-offset: 0.2em;
+    transition: var(--transition);
+  }
+
+  .experienceCompany a:hover {
+    color: var(--primary);
+    text-decoration-color: currentColor;
+  }
+
+  .experienceMeta {
+    color: var(--text-2);
+    line-height: 1.45;
+  }
+
+  .experienceDescription {
+    color: var(--text);
+    line-height: 1.6;
+    max-width: 82ch;
+  }
+
+  .experienceSkills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+  }
+
   .skillsShell {
     display: grid;
     gap: 1rem;
@@ -919,6 +1015,21 @@ button {
   }
 }
 
+@media (max-width: 640px) {
+  .experienceItem {
+    grid-template-columns: 1fr;
+  }
+
+  .experienceHeader {
+    display: grid;
+  }
+
+  .experienceLogo {
+    width: 3rem;
+    height: 3rem;
+  }
+}
+
 @media (min-width: 1024px) {
   .heroLayout {
     grid-template-columns: 1.1fr 0.9fr;
@@ -938,7 +1049,8 @@ button {
 
   .btn,
   .skillCard,
-  .projectCard {
+  .projectCard,
+  .experienceItem {
     transition: none;
   }
 }
