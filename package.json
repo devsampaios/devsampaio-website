@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "publish": "tsc -b && vite build && Firebase deploy --only hosting"
   },
   "dependencies": {
     "@moreirapontocom/npmhelpers": "^1.2.133",
