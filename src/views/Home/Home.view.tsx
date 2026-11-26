@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import ProjectsSection from './ProjectsSection';
 import GamesSection from './GamesSection';
 
@@ -157,14 +156,6 @@ const HomeView = () => {
               2+ years building web applications with React, TypeScript, C# .NET and AWS. I take products from idea to
               production — interface, API, cloud infrastructure and deploy — with a focus on clean, maintainable code.
             </p>
-            <div className="hm-ctaRow hm-rise d4">
-              <Link to="/#projects" className="btn btnPrimary btnLg">
-                See projects <i className="fas fa-arrow-right" aria-hidden="true" />
-              </Link>
-              <a href="https://github.com/devsampaios" target="_blank" rel="noreferrer" className="btn btnSecondary btnLg">
-                <i className="fab fa-github" aria-hidden="true" /> GitHub
-              </a>
-            </div>
           </div>
 
           <div className="hm-heroMedia">

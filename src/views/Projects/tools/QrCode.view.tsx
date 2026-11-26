@@ -3,12 +3,8 @@ import QRCode, { type QRCodeErrorCorrectionLevel } from 'qrcode';
 import { CopyButton, ToolLayout } from './shared';
 
 const SIZES = [256, 512, 1024];
-const LEVELS: { id: QRCodeErrorCorrectionLevel; label: string; hint: string }[] = [
-  { id: 'L', label: 'L', hint: '7%' },
-  { id: 'M', label: 'M', hint: '15%' },
-  { id: 'Q', label: 'Q', hint: '25%' },
-  { id: 'H', label: 'H', hint: '30%' },
-];
+// Highest error correction: the code still scans when ~30% of it is damaged or covered.
+const ERROR_CORRECTION: QRCodeErrorCorrectionLevel = 'H';
 
 /** Accepts "example.com" as well as full URLs; returns null when it isn't a usable http(s) URL. */
 const normalizeUrl = (raw: string): string | null => {
@@ -53,13 +49,12 @@ const QrCodeView = () => {
   const [fg, setFg] = useState('#2A2740');
   const [bg, setBg] = useState('#FFFFFF');
   const [size, setSize] = useState(512);
-  const [level, setLevel] = useState<QRCodeErrorCorrectionLevel>('M');
 
   const url = useMemo(() => normalizeUrl(input), [input]);
   const lowContrast = contrast(fg, bg) < 3;
   const options = useMemo(
-    () => ({ errorCorrectionLevel: level, margin: 2, color: { dark: fg, light: bg } }),
-    [level, fg, bg]
+    () => ({ errorCorrectionLevel: ERROR_CORRECTION, margin: 2, color: { dark: fg, light: bg } }),
+    [fg, bg]
   );
 
   useEffect(() => {
@@ -143,17 +138,6 @@ const QrCodeView = () => {
             </div>
           </div>
 
-          <div className="tl-field">
-            <span className="tl-label" id="qr-level">Error correction</span>
-            <div className="gm-segment tl-segment4" role="group" aria-labelledby="qr-level">
-              {LEVELS.map((l) => (
-                <button key={l.id} type="button" aria-pressed={level === l.id} onClick={() => setLevel(l.id)} title={`Recovers ~${l.hint} of damage`}>
-                  {l.label} <small>{l.hint}</small>
-                </button>
-              ))}
-            </div>
-            <p className="tl-help">Higher levels survive scratches or a logo on top, but make the code denser.</p>
-          </div>
         </>
       }
       output={

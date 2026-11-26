@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CopyButton, ToolLayout } from './shared';
+import StateCombobox from './StateCombobox';
 import {
   CEP_RANGES,
+  formatCep,
+  formatCnpj,
+  formatCpf,
   generateCep,
   generateCnpj,
   generateCpf,
@@ -11,24 +15,26 @@ import {
 } from './brDocs';
 
 type Kind = 'cpf' | 'cnpj' | 'cep';
-type Item = { value: string; tag?: string };
+type Result = { digits: string; uf?: string };
 
-const KINDS: { id: Kind; label: string }[] = [
-  { id: 'cpf', label: 'CPF' },
-  { id: 'cnpj', label: 'CNPJ' },
-  { id: 'cep', label: 'CEP' },
+const KINDS: { id: Kind; label: string; full: string; mask: string }[] = [
+  { id: 'cpf', label: 'CPF', full: 'Individual taxpayer ID', mask: '000.000.000-00' },
+  { id: 'cnpj', label: 'CNPJ', full: 'Company taxpayer ID', mask: '00.000.000/0000-00' },
+  { id: 'cep', label: 'CEP', full: 'Postal code', mask: '00000-000' },
 ];
 
-// Every batch has the same size; "Generate" makes a fresh one.
-const COUNT = 5;
+const STATES = CEP_RANGES.map(({ uf, name }) => ({ uf, name }));
 
-const generate = (kind: Kind, count: number, formatted: boolean, uf: string): Item[] =>
-  Array.from({ length: count }, () => {
-    if (kind === 'cpf') return { value: generateCpf(formatted) };
-    if (kind === 'cnpj') return { value: generateCnpj(formatted) };
-    const cep = generateCep(uf, formatted);
-    return { value: cep.value, tag: cep.uf };
-  });
+// Generated without punctuation; formatting is applied when displaying.
+const generate = (kind: Kind, uf: string): Result => {
+  if (kind === 'cpf') return { digits: generateCpf(false) };
+  if (kind === 'cnpj') return { digits: generateCnpj(false) };
+  const cep = generateCep(uf, false);
+  return { digits: cep.value, uf: cep.uf };
+};
+
+const format = (kind: Kind, digits: string) =>
+  kind === 'cpf' ? formatCpf(digits) : kind === 'cnpj' ? formatCnpj(digits) : formatCep(digits);
 
 const validate = (input: string) => {
   const digits = onlyDigits(input);
@@ -39,22 +45,27 @@ const validate = (input: string) => {
 };
 
 const DocumentsView = () => {
-  const [kind, setKind] = useState<Kind>('cpf');
+  const [kind, setKind] = useState<Kind>('cnpj');
   const [formatted, setFormatted] = useState(true);
   const [uf, setUf] = useState('');
-  const [items, setItems] = useState<Item[]>([]);
+  const [result, setResult] = useState<Result>({ digits: '' });
+  const [generation, setGeneration] = useState(0);
   const [check, setCheck] = useState('');
 
-  const regenerate = useCallback(() => setItems(generate(kind, COUNT, formatted, uf)), [kind, formatted, uf]);
+  const regenerate = useCallback(() => {
+    setResult(generate(kind, uf));
+    setGeneration((g) => g + 1);
+  }, [kind, uf]);
 
-  // New batch whenever a setting changes
+  // New value whenever the type or state changes (formatting is display-only).
   useEffect(() => {
     regenerate();
   }, [regenerate]);
 
-  const result = validate(check);
-  const allText = items.map((i) => i.value).join('\n');
-  const kindLabel = KINDS.find((k) => k.id === kind)?.label;
+  const meta = KINDS.find((k) => k.id === kind)!;
+  const shown = result.digits ? (formatted ? format(kind, result.digits) : result.digits) : '';
+  const stateName = STATES.find((s) => s.uf === result.uf)?.name;
+  const validation = validate(check);
 
   return (
     <ToolLayout
@@ -74,22 +85,12 @@ const DocumentsView = () => {
             </div>
           </div>
 
-          {kind === 'cep' && (
-            <div className="tl-field">
-              <label htmlFor="doc-uf" className="tl-label">State</label>
-              <select id="doc-uf" className="tl-input" value={uf} onChange={(e) => setUf(e.target.value)}>
-                <option value="">Any state</option>
-                {CEP_RANGES.map((s) => (
-                  <option key={s.uf} value={s.uf}>{s.uf} — {s.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
+          {kind === 'cep' && <StateCombobox label="State" options={STATES} value={uf} onChange={setUf} />}
 
           <label className="tl-switch">
             <input type="checkbox" checked={formatted} onChange={(e) => setFormatted(e.target.checked)} />
             <span className="tl-switchTrack" aria-hidden="true" />
-            <span>With punctuation <small>{kind === 'cep' ? '00000-000' : kind === 'cpf' ? '000.000.000-00' : '00.000.000/0000-00'}</small></span>
+            <span>With punctuation <small>{meta.mask}</small></span>
           </label>
 
           <div className="tl-divider" />
@@ -105,39 +106,48 @@ const DocumentsView = () => {
               onChange={(e) => setCheck(e.target.value)}
               aria-describedby="doc-check-result"
             />
-            <p id="doc-check-result" className={`tl-help ${result ? (result.valid ? 'isOk' : 'isError') : ''}`} aria-live="polite">
-              {!result
+            <p
+              id="doc-check-result"
+              className={`tl-help ${validation ? (validation.valid ? 'isOk' : 'isError') : ''}`}
+              aria-live="polite"
+            >
+              {!validation
                 ? 'Checks the two verification digits (mod 11).'
-                : result.valid
-                  ? `Valid ${result.label} ✓`
-                  : result.label === 'CPF' || result.label === 'CNPJ'
-                    ? `Invalid ${result.label} — check digits don't match`
-                    : `${result.label} — a CPF has 11 digits, a CNPJ has 14`}
+                : validation.valid
+                  ? `Valid ${validation.label} ✓`
+                  : validation.label === 'CPF' || validation.label === 'CNPJ'
+                    ? `Invalid ${validation.label} — check digits don't match`
+                    : `${validation.label} — a CPF has 11 digits, a CNPJ has 14`}
             </p>
           </div>
         </>
       }
       output={
-        <>
-          <div className="tl-outputHead">
-            <strong>{COUNT} × {kindLabel}</strong>
-            <div className="tl-actions">
-              <button type="button" className="btn btnPrimary" onClick={regenerate}>
-                <i className="fas fa-sync-alt" aria-hidden="true" /> Generate
-              </button>
-              <CopyButton text={allText} label="Copy all" />
-            </div>
+        <div className="doc-card">
+          <div className="doc-cardHead">
+            <span className="doc-kind">
+              <i className={kind === 'cep' ? 'fas fa-map-marker-alt' : kind === 'cnpj' ? 'fas fa-building' : 'fas fa-user'} aria-hidden="true" />
+              {meta.label}
+            </span>
+            <span className="doc-sub">{kind === 'cep' && stateName ? `${stateName} · ${result.uf}` : meta.full}</span>
           </div>
-          <ul className="tl-list" aria-live="polite">
-            {items.map((item, i) => (
-              <li key={`${item.value}-${i}`} className="tl-listItem">
-                <code>{item.value}</code>
-                {item.tag && <span className="tl-tag">{item.tag}</span>}
-                <CopyButton text={item.value} label="Copy" compact className="tl-iconBtn" />
-              </li>
-            ))}
-          </ul>
-        </>
+
+          <output className="doc-value" key={generation} aria-live="polite">
+            {shown}
+          </output>
+
+          <p className="doc-badge">
+            <i className="fas fa-check-circle" aria-hidden="true" />
+            {kind === 'cep' ? 'Inside the state’s postal range' : 'Valid check digits'}
+          </p>
+
+          <div className="doc-actions">
+            <button type="button" className="btn btnPrimary btnLg" onClick={regenerate}>
+              <i className="fas fa-sync-alt" aria-hidden="true" /> Generate new
+            </button>
+            <CopyButton text={shown} label="Copy" className="btn btnSecondary btnLg" />
+          </div>
+        </div>
       }
       note="For testing only. Numbers are random and mathematically valid, but they are not linked to real people or companies; generated CEPs follow each state's range and may not match an actual street."
     />
