@@ -1,328 +1,220 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
+import GameLayout from '../../components/GameLayout/GameLayout';
 
-type Player = 'X' | 'O' | null;
-type GameBoard = Player[];
+/* ------------------------------------------------------------------
+   Tic Tac Toe — you (X) against the computer (O).
+   ------------------------------------------------------------------ */
+
+type Mark = 'X' | 'O';
+type Cell = Mark | null;
+type Board = Cell[];
+type Difficulty = 'easy' | 'medium' | 'hard';
+type Result = { winner: Mark | null; line: number[] } | null;
+
+const LINES = [
+  [0, 1, 2], [3, 4, 5], [6, 7, 8],
+  [0, 3, 6], [1, 4, 7], [2, 5, 8],
+  [0, 4, 8], [2, 4, 6],
+];
+
+const AI_DELAY_MS = 450;
+// Chance the computer plays a random move instead of the best one.
+const MISTAKE_RATE: Record<Difficulty, number> = { easy: 0.65, medium: 0.3, hard: 0 };
+
+const emptyBoard = (): Board => Array(9).fill(null);
+
+const getResult = (board: Board): Result => {
+  for (const line of LINES) {
+    const [a, b, c] = line;
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) return { winner: board[a], line };
+  }
+  if (board.every(Boolean)) return { winner: null, line: [] };
+  return null;
+};
+
+const minimax = (board: Board, depth: number, maximizing: boolean, alpha: number, beta: number): number => {
+  const result = getResult(board);
+  if (result) {
+    if (result.winner === 'O') return 10 - depth;
+    if (result.winner === 'X') return depth - 10;
+    return 0;
+  }
+
+  let best = maximizing ? -Infinity : Infinity;
+  for (let i = 0; i < 9; i++) {
+    if (board[i]) continue;
+    board[i] = maximizing ? 'O' : 'X';
+    const score = minimax(board, depth + 1, !maximizing, alpha, beta);
+    board[i] = null;
+    if (maximizing) {
+      best = Math.max(best, score);
+      alpha = Math.max(alpha, score);
+    } else {
+      best = Math.min(best, score);
+      beta = Math.min(beta, score);
+    }
+    if (beta <= alpha) break;
+  }
+  return best;
+};
+
+const chooseMove = (board: Board, difficulty: Difficulty): number => {
+  const free = board.flatMap((cell, i) => (cell ? [] : [i]));
+  if (!free.length) return -1;
+  if (Math.random() < MISTAKE_RATE[difficulty]) return free[Math.floor(Math.random() * free.length)];
+
+  const scratch = [...board];
+  let bestScore = -Infinity;
+  let bestMoves: number[] = [];
+  for (const i of free) {
+    scratch[i] = 'O';
+    const score = minimax(scratch, 0, false, -Infinity, Infinity);
+    scratch[i] = null;
+    if (score > bestScore) {
+      bestScore = score;
+      bestMoves = [i];
+    } else if (score === bestScore) {
+      bestMoves.push(i);
+    }
+  }
+  // Pick randomly between equally good moves so games don't repeat.
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+};
+
+const DIFFICULTIES: { id: Difficulty; label: string }[] = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'hard', label: 'Hard' },
+];
 
 const TicTacToeView = () => {
-  const [board, setBoard] = useState<GameBoard>(Array(9).fill(null));
-  const [currentPlayer, setCurrentPlayer] = useState<'X' | 'O'>('X');
-  const [winner, setWinner] = useState<Player>(null);
-  const [gameOver, setGameOver] = useState(false);
-  const [isDraw, setIsDraw] = useState(false);
-  const [scores, setScores] = useState({ player: 0, computer: 0, draws: 0 });
-  const [isAiThinking, setIsAiThinking] = useState(false);
-  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [board, setBoard] = useState<Board>(emptyBoard);
+  const [starter, setStarter] = useState<Mark>('X');
+  const [turn, setTurn] = useState<Mark>('X');
+  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  const [scores, setScores] = useState({ you: 0, draws: 0, cpu: 0 });
 
-  const winningCombinations = [
-    [0, 1, 2], [3, 4, 5], [6, 7, 8], 
-    [0, 3, 6], [1, 4, 7], [2, 5, 8],   
-    [0, 4, 8], [2, 4, 6] 
-  ];
+  const result = getResult(board);
+  const roundOver = result !== null;
+  const cpuTurn = turn === 'O' && !roundOver;
 
-  const checkWinner = (board: GameBoard): Player => {
-    for (const combination of winningCombinations) {
-      const [a, b, c] = combination;
-      if (board[a] && board[a] === board[b] && board[a] === board[c]) {
-        return board[a];
-      }
-    }
-    return null;
-  };
+  const play = (index: number, mark: Mark) => {
+    const next = [...board];
+    next[index] = mark;
+    setBoard(next);
 
-  const minimax = (board: GameBoard, depth: number, isMaximizing: boolean, alpha: number = -Infinity, beta: number = Infinity): number => {
-    const winner = checkWinner(board);
-    
-    if (winner === 'O') return 10 - depth; 
-    if (winner === 'X') return depth - 10; 
-    if (board.every(cell => cell !== null)) return 0; 
-    
-    if (isMaximizing) {
-      let maxEval = -Infinity;
-      for (let i = 0; i < 9; i++) {
-        if (board[i] === null) {
-          board[i] = 'O';
-          const eval_score = minimax(board, depth + 1, false, alpha, beta);
-          board[i] = null;
-          maxEval = Math.max(maxEval, eval_score);
-          alpha = Math.max(alpha, eval_score);
-          if (beta <= alpha) break;
-        }
-      }
-      return maxEval;
+    const outcome = getResult(next);
+    if (outcome) {
+      setScores((s) =>
+        outcome.winner === 'X' ? { ...s, you: s.you + 1 }
+          : outcome.winner === 'O' ? { ...s, cpu: s.cpu + 1 }
+          : { ...s, draws: s.draws + 1 }
+      );
     } else {
-      let minEval = Infinity;
-      for (let i = 0; i < 9; i++) {
-        if (board[i] === null) {
-          board[i] = 'X';
-          const eval_score = minimax(board, depth + 1, true, alpha, beta);
-          board[i] = null;
-          minEval = Math.min(minEval, eval_score);
-          beta = Math.min(beta, eval_score);
-          if (beta <= alpha) break;
-        }
-      }
-      return minEval;
+      setTurn(mark === 'X' ? 'O' : 'X');
     }
   };
 
-  const getBestMove = (board: GameBoard): number => {
-    const availableMoves = board.map((cell, index) => cell === null ? index : null).filter(val => val !== null) as number[];
-    
-    if (difficulty === 'easy' && Math.random() < 0.7) {
-      return availableMoves[Math.floor(Math.random() * availableMoves.length)];
-    }
-    
-    if (difficulty === 'medium' && Math.random() < 0.4) {
-      return availableMoves[Math.floor(Math.random() * availableMoves.length)];
-    }
-    
-    let optimalMove = -1;
-    let topScore = -Infinity;
-    
-    for (let i = 0; i < 9; i++) {
-      if (board[i] === null) {
-        board[i] = 'O';
-        const moveValue = minimax(board, 0, false);
-        board[i] = null;
-        
-        if (moveValue > topScore) {
-          optimalMove = i;
-          topScore = moveValue;
-        }
-      }
-    }
-    
-    return optimalMove;
-  };
-
-  const checkDraw = (board: GameBoard): boolean => {
-    return board.every(cell => cell !== null) && !checkWinner(board);
-  };
-
-  const handleCellClick = useCallback((index: number) => {
-    if (board[index] || gameOver || currentPlayer !== 'X' || isAiThinking) return;
-
-    const newBoard = [...board];
-    newBoard[index] = 'X';
-    setBoard(newBoard);
-
-    const gameWinner = checkWinner(newBoard);
-    const isGameDraw = checkDraw(newBoard);
-
-    if (gameWinner) {
-      setWinner(gameWinner);
-      setGameOver(true);
-      const scoreKey = gameWinner === 'X' ? 'player' : 'computer';
-      setScores(prev => ({
-        ...prev,
-        [scoreKey]: prev[scoreKey] + 1
-      }));
-    } else if (isGameDraw) {
-      setIsDraw(true);
-      setGameOver(true);
-      setScores(prev => ({
-        ...prev,
-        draws: prev.draws + 1
-      }));
-    } else {
-      setCurrentPlayer('O');
-    }
-  }, [board, gameOver, currentPlayer, isAiThinking]);
-
-  const resetGame = useCallback(() => {
-    setBoard(Array(9).fill(null));
-    setCurrentPlayer('X');
-    setWinner(null);
-    setGameOver(false);
-    setIsDraw(false);
-    setIsAiThinking(false);
-  }, []);
-
-  const getDifficultyLabel = (level: string) => {
-    switch(level) {
-      case 'easy': return { text: 'Easy', icon: 'fas fa-smile', color: 'text-green-400' };
-      case 'medium': return { text: 'Medium', icon: 'fas fa-meh', color: 'text-yellow-400' };
-      case 'hard': return { text: 'Hard', icon: 'fas fa-frown', color: 'text-red-400' };
-      default: return { text: 'Medium', icon: 'fas fa-meh', color: 'text-yellow-400' };
-    }
-  };
-
-  const resetScores = () => {
-    setScores({ player: 0, computer: 0, draws: 0 });
-  };
-
-  const getWinningCells = (): number[] => {
-    if (!winner) return [];
-    
-    for (const combination of winningCombinations) {
-      const [a, b, c] = combination;
-      if (board[a] && board[a] === board[b] && board[a] === board[c]) {
-        return combination;
-      }
-    }
-    return [];
-  };
-
-  const winningCells = getWinningCells();
-
+  // Computer move
   useEffect(() => {
-    if (currentPlayer === 'O' && !gameOver && !isDraw) {
-      setIsAiThinking(true);
-      const aiMoveTimer = setTimeout(() => {
-        const bestMove = getBestMove(board);
-        if (bestMove !== -1) {
-          const newBoard = [...board];
-          newBoard[bestMove] = 'O';
-          setBoard(newBoard);
+    if (!cpuTurn) return;
+    const timer = setTimeout(() => {
+      const move = chooseMove(board, difficulty);
+      if (move >= 0) play(move, 'O');
+    }, AI_DELAY_MS);
+    return () => clearTimeout(timer);
+    // `play` only closes over `board`, which is already a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cpuTurn, board, difficulty]);
 
-          const gameWinner = checkWinner(newBoard);
-          const isGameDraw = checkDraw(newBoard);
+  const newRound = () => {
+    // Whoever didn't start the last round starts the next one.
+    const nextStarter: Mark = starter === 'X' ? 'O' : 'X';
+    setStarter(nextStarter);
+    setTurn(nextStarter);
+    setBoard(emptyBoard());
+  };
 
-          if (gameWinner) {
-            setWinner(gameWinner);
-            setGameOver(true);
-            const scoreKey = gameWinner === 'X' ? 'player' : 'computer';
-            setScores(prev => ({
-              ...prev,
-              [scoreKey]: prev[scoreKey] + 1
-            }));
-          } else if (isGameDraw) {
-            setIsDraw(true);
-            setGameOver(true);
-            setScores(prev => ({
-              ...prev,
-              draws: prev.draws + 1
-            }));
-          } else {
-            setCurrentPlayer('X');
-          }
-        }
-        setIsAiThinking(false);
-      }, 800);
+  const resetAll = () => {
+    setScores({ you: 0, draws: 0, cpu: 0 });
+    setStarter('X');
+    setTurn('X');
+    setBoard(emptyBoard());
+  };
 
-      return () => clearTimeout(aiMoveTimer);
-    }
-  }, [currentPlayer, board, gameOver, isDraw]);
+  const status = !result
+    ? cpuTurn
+      ? <>Computer is thinking…</>
+      : <>Your turn — place an <b>X</b></>
+    : result.winner === 'X'
+      ? <>You win this round!</>
+      : result.winner === 'O'
+        ? <>The computer wins this round.</>
+        : <>It's a draw.</>;
 
   return (
-    <main className="section soft">
-      <div className="container">
-        <div className="sectionHeader">
-          <p className="eyebrow">Games</p>
-          <h1 className="sectionTitle">Tic Tac Toe</h1>
-          <p className="sectionSubtitle">You are X, the computer is O. Win or force a draw by choosing the difficulty.</p>
-        </div>
-
-        <div className="gameShell">
-          <div className="gameHeader">
-            <div>
-              <div className="projectTitle">AI difficulty</div>
-              <div className="badgeRow" style={{ marginTop: '0.35rem' }}>
-                {(['easy', 'medium', 'hard'] as const).map((level) => {
-                  const { text, icon } = getDifficultyLabel(level);
-                  const isActive = difficulty === level;
-                  const variant =
-                    level === 'easy' ? 'btnEasy' :
-                    level === 'medium' ? 'btnMedium' :
-                    'btnHard';
-                  return (
-                    <button
-                      key={level}
-                      onClick={() => setDifficulty(level)}
-                      disabled={isAiThinking || (currentPlayer === 'O' && !gameOver)}
-                      className={`btn btnDifficulty ${variant} ${isActive ? 'isActive' : ''}`}
-                    >
-                      <i className={icon} aria-hidden="true" />
-                      {text}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="gameActions">
-              <button className="btn btnPrimary" onClick={resetGame}>
-                {gameOver ? 'Play again' : 'Reset round'}
+    <GameLayout
+      number="02"
+      title="Tic Tac Toe"
+      description="You play X, the computer plays O. Get three in a row — on Hard, a draw is already a good result."
+      tone="violet"
+      stats={[
+        { label: 'You', value: scores.you },
+        { label: 'Draws', value: scores.draws },
+        { label: 'Computer', value: scores.cpu },
+      ]}
+      actions={
+        <>
+          <div className="gm-segment" role="group" aria-label="Difficulty">
+            {DIFFICULTIES.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                aria-pressed={difficulty === d.id}
+                disabled={cpuTurn}
+                onClick={() => setDifficulty(d.id)}
+              >
+                {d.label}
               </button>
-              <button className="btn btnGhost" onClick={resetScores}>
-                Reset scores
-              </button>
-            </div>
+            ))}
           </div>
+          <button type="button" className="btn btnPrimary" onClick={newRound}>
+            {roundOver ? 'Next round' : 'Restart round'}
+          </button>
+          <button type="button" className="btn btnSecondary" onClick={resetAll}>
+            Reset scores
+          </button>
+        </>
+      }
+      controls={[
+        { keys: ['Click', 'Tap'], label: 'Place your X' },
+        { keys: ['Tab'], label: 'Move between cells' },
+        { keys: ['Enter'], label: 'Place with keyboard' },
+      ]}
+    >
+      <p className="ttt-status" role="status" aria-live="polite">
+        {status}
+      </p>
 
-          <div className="metricGrid">
-            <div className="metricCard">
-              <div className="metricLabel">You</div>
-              <div className="metricValue">{scores.player}</div>
-            </div>
-            <div className="metricCard">
-              <div className="metricLabel">Empates</div>
-              <div className="metricValue">{scores.draws}</div>
-            </div>
-            <div className="metricCard">
-              <div className="metricLabel">Computador</div>
-              <div className="metricValue">{scores.computer}</div>
-            </div>
-          </div>
-
-          <div className="card" style={{ textAlign: 'center' }}>
-            {!gameOver ? (
-              <p className="muted">
-                {currentPlayer === 'X' ? 'Your turn — click a spot.' : isAiThinking ? 'Computer thinking...' : 'Computer is playing.'}
-              </p>
-            ) : (
-              <p className="muted">
-                {isDraw ? 'Draw!' : winner === 'X' ? 'You won!' : 'Computer won!'}
-              </p>
-            )}
-          </div>
-
-          <div className="card" style={{ display: 'grid', justifyItems: 'center' }}>
-            <div className="tttBoard">
-              {board.map((cell, index) => {
-                const isWinning = winningCells.includes(index);
-                const cellClass = [
-                  'tttCell',
-                  cell === 'X' ? 'x' : '',
-                  cell === 'O' ? 'o' : '',
-                  isWinning ? 'win' : ''
-                ].filter(Boolean).join(' ');
-
-                return (
-                  <button
-                    key={index}
-                    onClick={() => handleCellClick(index)}
-                    disabled={gameOver || cell !== null || currentPlayer !== 'X' || isAiThinking}
-                    className={cellClass}
-                    aria-label={`Cell ${index + 1}`}
-                  >
-                    {cell}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="metricGrid">
-            <div className="metricCard">
-              <div className="metricLabel">You</div>
-              <div className="metricValue">X</div>
-            </div>
-            <div className="metricCard">
-              <div className="metricLabel">IA</div>
-              <div className="metricValue">O</div>
-            </div>
-            <div className="metricCard">
-              <div className="metricLabel">Goal</div>
-              <div className="metricValue">3 in line</div>
-            </div>
-            <div className="metricCard">
-              <div className="metricLabel">Controls</div>
-              <div className="metricValue">Click / Tap</div>
-            </div>
-          </div>
-        </div>
+      <div className="ttt-board" role="group" aria-label="Board">
+        {board.map((cell, index) => {
+          const isWin = !!result?.line.includes(index);
+          return (
+            <button
+              key={index}
+              type="button"
+              className={`ttt-cell ${isWin ? 'isWin' : ''}`}
+              disabled={!!cell || roundOver || cpuTurn}
+              onClick={() => play(index, 'X')}
+              aria-label={`Row ${Math.floor(index / 3) + 1}, column ${(index % 3) + 1}${cell ? `: ${cell}` : ''}`}
+            >
+              {cell === 'X' && <span className="x">×</span>}
+              {cell === 'O' && <span className="o">○</span>}
+            </button>
+          );
+        })}
       </div>
-    </main>
+    </GameLayout>
   );
 };
 
